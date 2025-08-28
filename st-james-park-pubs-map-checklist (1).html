@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pubs & Clubs near St James' Park (1 mile)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root{
+      --bg:#0b0b0b; --fg:#ffffff; --muted:#b9c0cc; --accent:#2ee59d; --accent2:#4da3ff;
+      --card:#151718; --border:#2a2e31;
+    }
+    html, body { height:100%; margin:0; background:var(--bg); color:var(--fg);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    header{ position:sticky; top:0; z-index:1000; background:#0d0f10;
+      border-bottom:1px solid var(--border); padding:12px 14px; }
+    h1{ margin:0; font-size:clamp(20px, 2.6vw, 28px); line-height:1.2; }
+    .sub { color:var(--muted); font-size:clamp(14px, 1.6vw, 16px); }
+    #app { display:grid; grid-template-columns: 420px 1fr; gap:0; height:calc(100% - 84px); }
+    #sidebar{ border-right:1px solid var(--border); overflow:auto; background:var(--card); }
+    #map{ height:100%; width:100%; }
+    .controls{ display:flex; gap:8px; flex-wrap:wrap; padding:10px 12px; border-bottom:1px solid var(--border);
+      position:sticky; top:0; background:var(--card); z-index:5; }
+    .btn{ background:#101214; color:#fff; border:1px solid var(--border); border-radius:999px; padding:10px 14px;
+      font-weight:600; cursor:pointer; font-size:16px; }
+    .btn[aria-pressed="true"]{ background:var(--accent2); color:#001026; border-color:#0077ff; }
+    .btn.big{ padding:12px 16px; font-size:18px; }
+    .legend{ padding:10px 12px; display:flex; gap:10px; border-bottom:1px dashed var(--border);
+      align-items:center; flex-wrap:wrap; }
+    .pill{ display:inline-flex; align-items:center; gap:8px; padding:6px 10px; background:#0f1214;
+      border:1px solid var(--border); border-radius:999px; }
+    .section-title{ padding:10px 14px; font-size:14px; color:var(--muted); border-bottom:1px dashed var(--border); }
+    .list{ padding:8px 0 120px; }
+    .item{ padding:12px 14px; border-bottom:1px solid var(--border); cursor:pointer; }
+    .item:hover{ background:#0f1214; }
+    .name{ font-weight:700; font-size:18px; }
+    .meta{ color:var(--muted); font-size:14px; margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; }
+    .directions a{ text-decoration:none; color:#001026; background:var(--accent); border-radius:10px; padding:6px 10px; font-weight:700; }
+    .footer-help{ position:sticky; bottom:0; padding:12px 14px; background:linear-gradient(0deg, #0c0e0f 0%, rgba(12,14,15,0.7) 100%); border-top:1px solid var(--border); }
+    .footer-help p{ margin:0 0 8px; }
+    .notice{ background:#101214; border:1px solid var(--border); color:var(--muted); padding:8px 10px; border-radius:10px; }
+    .count{ background:#0f1214; border:1px solid var(--border); border-radius:8px; padding:4px 8px; color:#cbd5e1; font-weight:600; }
+    .loading{ padding:14px; font-size:16px; color:var(--muted); }
+    .error{ padding:14px; color:#ffd7d7; background:#3a0b0b; border-top:1px solid #5a1b1b; }
+    .venue-icon{ display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:50%;
+      background:#111316; border:2px solid #2d3135; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size:20px; }
+
+    /* Checklist styles */
+    .checklist-wrap{ padding:10px 12px; border-bottom:1px dashed var(--border); }
+    .checklist-header{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .progress{ font-size:14px; color:#cbd5e1; }
+    .smallbtn{ font-size:14px; padding:6px 10px; border-radius:999px; background:#0f1214; border:1px solid var(--border); color:#e5e7eb; cursor:pointer; }
+    .checklist{ display:grid; grid-template-columns: 1fr; gap:6px; max-height:240px; overflow:auto; padding:6px; background:#0f1112; border:1px solid var(--border); border-radius:10px; }
+    .cl-item{ display:flex; align-items:center; gap:10px; padding:6px 8px; border-bottom:1px dashed #23272a; }
+    .cl-item:last-child{ border-bottom:none; }
+    .cl-item input[type="checkbox"]{ width:22px; height:22px; accent-color:#22c55e; }
+    .cl-name{ font-size:16px; }
+    .visited-badge{ margin-left:auto; font-size:12px; color:#16a34a; display:none; }
+    .cl-item.visited .visited-badge{ display:inline; }
+    /* Responsive */
+    @media (max-width: 960px){
+      #app{ grid-template-columns: 1fr; grid-template-rows: 52% 48%; height:auto; }
+      #sidebar{ order:2; height:62vh; }
+      #map{ order:1; height:50vh; }
+      .checklist{ max-height:180px; }
+    }
+    /* Leaflet tweaks */
+    .leaflet-control-zoom a { width:40px; height:40px; line-height:40px; font-size:22px; }
+    .leaflet-popup-content{ font-size:16px; }
+    .leaflet-container a{ color: #1976d2; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">
+      <div>
+        <h1>Pubs & Clubs near St James' Park (1 mile)</h1>
+        <div class="sub">Newcastle upon Tyne — tap a name to see it on the map, then “Directions” to open Google Maps.</div>
+      </div>
+      <div class="count" id="countBox">Loading…</div>
+    </div>
+  </header>
+
+  <div id="app">
+    <aside id="sidebar" aria-label="List of venues">
+      <div class="controls" role="group" aria-label="Filter venues">
+        <button class="btn big" id="btnShowAll" aria-pressed="true">Show All</button>
+        <button class="btn" data-type="pub">Pubs</button>
+        <button class="btn" data-type="bar">Bars</button>
+        <button class="btn" data-type="nightclub">Nightclubs</button>
+        <button class="btn" data-type="social_club">Social Clubs</button>
+        <button class="btn" id="btnReset">Reset</button>
+      </div>
+
+      <div class="legend">
+        <div class="pill"><span>🍺</span> Pub</div>
+        <div class="pill"><span>🍸</span> Bar</div>
+        <div class="pill"><span>🎶</span> Nightclub</div>
+        <div class="pill"><span>🏛️</span> Social Club</div>
+      </div>
+
+      <div class="section-title">Checklist — tick where you've been</div>
+      <div class="checklist-wrap">
+        <div class="checklist-header">
+          <div class="progress" id="progressText">Visited 0 of 0</div>
+          <div style="display:flex; gap:8px;">
+            <button class="smallbtn" id="btnMarkAll">Mark all visited</button>
+            <button class="smallbtn" id="btnClearAll">Clear all</button>
+          </div>
+        </div>
+        <div id="checklist" class="checklist" aria-label="Checklist of venues"></div>
+      </div>
+
+      <div class="section-title">All places within 1 mile</div>
+      <div id="list" class="list">
+        <div class="loading">Fetching places…</div>
+      </div>
+
+      <div class="footer-help">
+        <p><strong>How to use:</strong> Tap a name → it opens on the map → tap <em>Directions</em> to open Google Maps.</p>
+        <div class="notice">
+          Data pulled live from OpenStreetMap via Overpass. If something looks missing, try the <a href="#" id="gmapsSearch">Google Maps search</a> link.
+        </div>
+      </div>
+    </aside>
+
+    <main id="map" role="region" aria-label="Map showing venues"></main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Centre: St James' Park
+    const CENTER = { lat: 54.97556, lng: -1.62167 };
+    const RADIUS_METERS = 1609; // 1 mile
+    const STORAGE_KEY = "stjamespubs_visited_v1";
+
+    // Category helpers
+    const TYPE_INFO = {
+      pub: { label: "Pub", emoji: "🍺" },
+      bar: { label: "Bar", emoji: "🍸" },
+      nightclub: { label: "Nightclub", emoji: "🎶" },
+      social_club: { label: "Social Club", emoji: "🏛️" },
+      unknown: { label: "Venue", emoji: "📍" }
+    };
+
+    // Create map
+    const map = L.map('map', { zoomControl: true }).setView([CENTER.lat, CENTER.lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 20,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Stadium marker & 1-mile circle
+    const stadiumMarker = L.marker([CENTER.lat, CENTER.lng], {
+      title: "St James' Park"
+    }).addTo(map).bindPopup("<b>St James' Park</b><br>Start here").openPopup();
+    const circle = L.circle([CENTER.lat, CENTER.lng], {
+      radius: RADIUS_METERS,
+      color: "#4da3ff",
+      fill: false,
+      weight: 2,
+      dashArray: "6 6"
+    }).addTo(map);
+
+    // Layers and state
+    const allMarkers = L.layerGroup().addTo(map);
+    let currentFilter = "all";
+    let venues = [];
+    const listEl = document.getElementById('list');
+    const countBox = document.getElementById('countBox');
+    const checklistEl = document.getElementById('checklist');
+    const progressText = document.getElementById('progressText');
+
+    // Overpass query
+    const overpassQuery = `
+[out:json][timeout:40];
+(
+  node(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["amenity"~"^(pub|bar|nightclub|social_club)$"];
+  way(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["amenity"~"^(pub|bar|nightclub|social_club)$"];
+  relation(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["amenity"~"^(pub|bar|nightclub|social_club)$"];
+  node(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["leisure"="social_club"];
+  way(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["leisure"="social_club"];
+  relation(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["leisure"="social_club"];
+  node(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["club"="social"];
+  way(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["club"="social"];
+  relation(around:${RADIUS_METERS},${CENTER.lat},${CENTER.lng})["club"="social"];
+);
+out center tags;`;
+
+    // Overpass endpoints (fallbacks)
+    const OVERPASS_ENDPOINTS = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+      "https://z.overpass-api.de/api/interpreter"
+    ];
+
+    async function tryFetchOverpass(){
+      let lastErr;
+      for(const url of OVERPASS_ENDPOINTS){
+        try{
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ data: overpassQuery })
+          });
+          if(!resp.ok) throw new Error(\`HTTP \${resp.status}\`);
+          const json = await resp.json();
+          return json;
+        }catch(e){
+          lastErr = e;
+          console.warn("Overpass failed:", url, e);
+        }
+      }
+      throw lastErr || new Error("All Overpass endpoints failed");
+    }
+
+    // Helpers
+    function getTypeFromTags(tags){
+      if(!tags) return "unknown";
+      if(tags.amenity === "pub") return "pub";
+      if(tags.amenity === "bar") return "bar";
+      if(tags.amenity === "nightclub") return "nightclub";
+      if(tags.amenity === "social_club") return "social_club";
+      if(tags.leisure === "social_club") return "social_club";
+      if(tags.club === "social") return "social_club";
+      return "unknown";
+    }
+
+    function haversineMiles(lat1, lon1, lat2, lon2){
+      const R = 6371000;
+      const toRad = (d)=> d * Math.PI / 180;
+      const dLat = toRad(lat2-lat1);
+      const dLon = toRad(lon2-lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      const meters = R * c;
+      return meters / 1609.344;
+    }
+
+    function formatMiles(m){
+      return \`\${m.toFixed(2)} mi\`;
+    }
+
+    function osmElementLatLng(el){
+      if(el.type === "node"){ return [el.lat, el.lon]; }
+      if(el.center){ return [el.center.lat, el.center.lon]; }
+      return null;
+    }
+
+    // Checklist persistence
+    function loadVisited(){
+      try{
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      }catch(e){
+        return {};
+      }
+    }
+    function saveVisited(map){ localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); }
+
+    let visited = loadVisited();
+
+    function processOverpass(json){
+      const seen = new Set();
+      venues = [];
+      allMarkers.clearLayers();
+
+      (json.elements || []).forEach(el => {
+        const idKey = \`\${el.type}/\${el.id}\`;
+        if(seen.has(idKey)) return;
+        seen.add(idKey);
+        const coords = osmElementLatLng(el);
+        if(!coords) return;
+
+        const [lat, lng] = coords;
+        const type = getTypeFromTags(el.tags || {});
+        if(type === "unknown") return;
+        const name = (el.tags && el.tags.name) ? el.tags.name : "Unnamed " + TYPE_INFO[type].label;
+        const distMiles = haversineMiles(CENTER.lat, CENTER.lng, lat, lng);
+
+        const icon = L.divIcon({ className: "venue-icon", html: TYPE_INFO[type].emoji, iconSize: [36,36], iconAnchor: [18,18] });
+        const marker = L.marker([lat, lng], { icon });
+        const popupHtml = `
+          <div style="min-width:220px">
+            <div style="font-weight:800; font-size:16px;">${name}</div>
+            <div style="color:#b9c0cc; margin:6px 0;">${TYPE_INFO[type].label} • ${formatMiles(distMiles)} from stadium</div>
+            <div class="directions">
+              <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}">Directions</a>
+            </div>
+          </div>`;
+        marker.bindPopup(popupHtml);
+
+        venues.push({ id: idKey, name, type, lat, lng, distMiles, marker });
+      });
+
+      venues.sort((a,b) => a.distMiles - b.distMiles);
+      venues.forEach(v => allMarkers.addLayer(v.marker));
+      renderList();
+      renderChecklist();
+      updateCount();
+    }
+
+    function renderList(){
+      const filtered = venues.filter(v => currentFilter === "all" ? true : v.type === currentFilter);
+      if(filtered.length === 0){
+        listEl.innerHTML = '<div class="loading">No places found for that filter.</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.map(v => `
+        <div class="item" data-id="${v.id}">
+          <div class="name">${v.name}</div>
+          <div class="meta">
+            <span>${TYPE_INFO[v.type].emoji} ${TYPE_INFO[v.type].label}</span>
+            <span>•</span>
+            <span>${formatMiles(v.distMiles)} away</span>
+            ${visited[v.id] ? '<span style="color:#16a34a; font-weight:700;">• Visited ✓</span>' : ''}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderChecklist(){
+      if(!venues.length){
+        checklistEl.innerHTML = '<div class="loading">Loading venues…</div>';
+        progressText.textContent = 'Visited 0 of 0';
+        return;
+      }
+      checklistEl.innerHTML = venues.map(v => {
+        const isChecked = !!visited[v.id];
+        return `
+          <label class="cl-item ${isChecked ? 'visited' : ''}" data-id="${v.id}">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} />
+            <span class="cl-name">${v.name}</span>
+            <span class="visited-badge">✓ visited</span>
+          </label>
+        `;
+      }).join("");
+      updateProgress();
+
+      // Attach handlers
+      checklistEl.querySelectorAll('.cl-item input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const item = e.target.closest('.cl-item');
+          const id = item.getAttribute('data-id');
+          visited[id] = e.target.checked;
+          if(!e.target.checked) delete visited[id];
+          item.classList.toggle('visited', !!visited[id]);
+          saveVisited(visited);
+          updateProgress();
+          renderList(); // reflect in the main list
+        });
+      });
+    }
+
+    function updateProgress(){
+      const total = venues.length;
+      const done = Object.keys(visited).filter(id => visited[id]).length;
+      progressText.textContent = `Visited ${done} of ${total}`;
+    }
+
+    // Buttons
+    document.getElementById('btnShowAll').addEventListener('click', () => {
+      currentFilter = "all";
+      setFilterButtonStates("all");
+      renderList();
+    });
+    document.querySelectorAll('.controls .btn[data-type]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.getAttribute('data-type');
+        setFilterButtonStates(currentFilter);
+        renderList();
+      });
+    });
+    document.getElementById('btnReset').addEventListener('click', () => {
+      map.setView([CENTER.lat, CENTER.lng], 15);
+      stadiumMarker.openPopup();
+    });
+
+    // Checklist controls
+    document.getElementById('btnMarkAll').addEventListener('click', () => {
+      venues.forEach(v => visited[v.id] = true);
+      saveVisited(visited);
+      renderChecklist();
+      renderList();
+    });
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      visited = {};
+      saveVisited(visited);
+      renderChecklist();
+      renderList();
+    });
+
+    // List click → map focus
+    listEl.addEventListener('click', (e) => {
+      const item = e.target.closest('.item');
+      if(!item) return;
+      const v = venues.find(x => x.id === item.getAttribute('data-id'));
+      if(!v) return;
+      map.setView([v.lat, v.lng], 18);
+      v.marker.openPopup();
+    });
+
+    function setFilterButtonStates(active){
+      document.querySelectorAll('.controls .btn').forEach(btn => btn.setAttribute('aria-pressed', 'false'));
+      document.getElementById('btnShowAll').setAttribute('aria-pressed', active === 'all' ? 'true' : 'false');
+      document.querySelectorAll('.controls .btn[data-type]').forEach(btn => {
+        const t = btn.getAttribute('data-type');
+        btn.setAttribute('aria-pressed', t === active ? 'true' : 'false');
+      });
+    }
+
+    // Google Maps search link
+    document.getElementById('gmapsSearch').setAttribute(
+      'href',
+      `https://www.google.com/maps/search/pubs+bars+nightclubs+clubs/@${CENTER.lat},${CENTER.lng},15z`
+    );
+
+    // Load data
+    (async () => {
+      try{
+        const data = await tryFetchOverpass();
+        processOverpass(data);
+      }catch(err){
+        console.error(err);
+        listEl.innerHTML = '<div class="error">Could not load places right now. Your internet may be offline, or the data server is busy. You can still tap the Google Maps search link below.</div>';
+        countBox.textContent = "0 places";
+        renderChecklist();
+      }
+    })();
+  </script>
+</body>
+</html>
